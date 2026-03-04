@@ -1,0 +1,29 @@
+{
+  "Files": [
+    {
+      "Id": "C:\\Users\\ACER\\RiderProjects\\AzureDocIntPOC\\AzureDocIntPOC\\wwwroot\\app.js",
+      "PackagePath": "staticwebassets\\app.js"
+    },
+    {
+      "Id": "C:\\Users\\ACER\\RiderProjects\\AzureDocIntPOC\\AzureDocIntPOC\\wwwroot\\css\\app.css",
+      "PackagePath": "staticwebassets\\css\\app.css"
+    },
+    {
+      "Id": "obj\\Debug\\net8.0\\staticwebassets\\msbuild.AzureDocIntPOC.Microsoft.AspNetCore.StaticWebAssets.props",
+      "PackagePath": "build\\Microsoft.AspNetCore.StaticWebAssets.props"
+    },
+    {
+      "Id": "obj\\Debug\\net8.0\\staticwebassets\\msbuild.build.AzureDocIntPOC.props",
+      "PackagePath": "build\\AzureDocIntPOC.props"
+    },
+    {
+      "Id": "obj\\Debug\\net8.0\\staticwebassets\\msbuild.buildMultiTargeting.AzureDocIntPOC.props",
+      "PackagePath": "buildMultiTargeting\\AzureDocIntPOC.props"
+    },
+    {
+      "Id": "obj\\Debug\\net8.0\\staticwebassets\\msbuild.buildTransitive.AzureDocIntPOC.props",
+      "PackagePath": "buildTransitive\\AzureDocIntPOC.props"
+    }
+  ],
+  "ElementsToRemove": []
+}

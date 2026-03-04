@@ -1,0 +1,58 @@
+{
+  "Version": 1,
+  "Hash": "YW7qZIee+F2//WjIQJdlHd97qj8FOM/hrAJGIndutl4=",
+  "Source": "AzureDocIntPOC",
+  "BasePath": "_content/AzureDocIntPOC",
+  "Mode": "Default",
+  "ManifestType": "Build",
+  "ReferencedProjectsConfiguration": [],
+  "DiscoveryPatterns": [
+    {
+      "Name": "AzureDocIntPOC\\wwwroot",
+      "Source": "AzureDocIntPOC",
+      "ContentRoot": "C:\\Users\\ACER\\RiderProjects\\AzureDocIntPOC\\AzureDocIntPOC\\wwwroot\\",
+      "BasePath": "_content/AzureDocIntPOC",
+      "Pattern": "**"
+    }
+  ],
+  "Assets": [
+    {
+      "Identity": "C:\\Users\\ACER\\RiderProjects\\AzureDocIntPOC\\AzureDocIntPOC\\wwwroot\\app.js",
+      "SourceId": "AzureDocIntPOC",
+      "SourceType": "Discovered",
+      "ContentRoot": "C:\\Users\\ACER\\RiderProjects\\AzureDocIntPOC\\AzureDocIntPOC\\wwwroot\\",
+      "BasePath": "_content/AzureDocIntPOC",
+      "RelativePath": "app.js",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Primary",
+      "AssetMergeBehavior": "PreferTarget",
+      "AssetMergeSource": "",
+      "RelatedAsset": "",
+      "AssetTraitName": "",
+      "AssetTraitValue": "",
+      "CopyToOutputDirectory": "Never",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "wwwroot\\app.js"
+    },
+    {
+      "Identity": "C:\\Users\\ACER\\RiderProjects\\AzureDocIntPOC\\AzureDocIntPOC\\wwwroot\\css\\app.css",
+      "SourceId": "AzureDocIntPOC",
+      "SourceType": "Discovered",
+      "ContentRoot": "C:\\Users\\ACER\\RiderProjects\\AzureDocIntPOC\\AzureDocIntPOC\\wwwroot\\",
+      "BasePath": "_content/AzureDocIntPOC",
+      "RelativePath": "css/app.css",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Primary",
+      "AssetMergeBehavior": "PreferTarget",
+      "AssetMergeSource": "",
+      "RelatedAsset": "",
+      "AssetTraitName": "",
+      "AssetTraitValue": "",
+      "CopyToOutputDirectory": "Never",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "wwwroot\\css\\app.css"
+    }
+  ]
+}

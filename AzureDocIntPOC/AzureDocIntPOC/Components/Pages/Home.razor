@@ -1,0 +1,524 @@
+@page "/"
+@rendermode @(new InteractiveServerRenderMode())
+@using AzureDocIntPOC.Models
+@using AzureDocIntPOC.Services
+@inject DocumentIntelligenceService DocService
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>Azure Doc Intelligence PoC</PageTitle>
+
+<div class="poc-container @(IsMobile ? "mobile" : "")">
+
+    <!-- ── Input Panel ───────────────────────────────────────────── -->
+    <div class="panel panel-input">
+        <div class="panel-header">
+            <h2 class="panel-title">Analyse Document</h2>
+            <p class="panel-subtitle">Upload, snap, or paste a URL to extract structured data with Azure AI.</p>
+        </div>
+
+        <!-- Model Selector -->
+        <div class="form-group">
+            <label class="form-label">Select Model</label>
+            <div class="model-grid">
+                @foreach (var model in DocumentModels.Available)
+                {
+                    <button class="model-card @(SelectedModel == model.Id ? "active" : "")"
+                            @onclick="() => SelectedModel = model.Id">
+                        <span class="model-icon">@model.Label.Split(' ')[0]</span>
+                        <div>
+                            <div class="model-name">@string.Join(" ", model.Label.Split(' ').Skip(1))</div>
+                            <div class="model-desc">@model.Description</div>
+                        </div>
+                    </button>
+                }
+            </div>
+        </div>
+
+        <!-- Input Mode -->
+        <div class="form-group">
+            <label class="form-label">Input Method</label>
+            <div class="toggle-row">
+                <button class="toggle-btn @(InputMode == "file" ? "active" : "")" @onclick='() => InputMode = "file"'>
+                    📁 Upload File
+                </button>
+                <button class="toggle-btn @(InputMode == "camera" ? "active" : "")" @onclick='() => InputMode = "camera"'>
+                    📷 Camera
+                </button>
+                <button class="toggle-btn @(InputMode == "url" ? "active" : "")" @onclick='() => InputMode = "url"'>
+                    🔗 URL
+                </button>
+            </div>
+        </div>
+
+        <!-- File Upload -->
+        @if (InputMode == "file")
+        {
+            <div class="form-group">
+                <label class="form-label">Document</label>
+                <label class="dropzone @(FileLoaded ? "loaded" : "")">
+                    <InputFile OnChange="HandleFileSelected" accept=".pdf,.jpg,.jpeg,.png,.tiff,.bmp" />
+                    @if (FileLoaded)
+                    {
+                        <div class="dropzone-content">
+                            <span class="dz-icon">✅</span>
+                            <span class="dz-filename">@FileName</span>
+                            <span class="dz-size">@FileSize</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="dropzone-content">
+                            <span class="dz-icon">📂</span>
+                            <span class="dz-text">Click to upload or drag &amp; drop</span>
+                            <span class="dz-hint">PDF, JPG, PNG, TIFF up to 50MB</span>
+                        </div>
+                    }
+                </label>
+            </div>
+        }
+
+        <!-- Camera Capture -->
+        @if (InputMode == "camera")
+        {
+            <div class="form-group">
+                <label class="form-label">Camera</label>
+                <div class="camera-zone @(FileLoaded ? "loaded" : "")" @onclick="TriggerCamera">
+                    @if (CapturedImageBase64 is not null)
+                    {
+                        <img src="@CapturedImageBase64" class="camera-preview" alt="Captured document" />
+                        <div class="camera-retake">📷 Tap to retake</div>
+                    }
+                    else
+                    {
+                        <div class="camera-placeholder">
+                            <span class="camera-icon">📷</span>
+                            <span class="camera-text">Tap to open camera</span>
+                            <span class="camera-hint">Point at invoice, receipt, ID or any document</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- URL Input -->
+        @if (InputMode == "url")
+        {
+            <div class="form-group">
+                <label class="form-label">Document URL</label>
+                <input class="text-input" type="url"
+                       placeholder="https://example.com/document.pdf"
+                       @bind="DocumentUrl" @bind:event="oninput" />
+                <span class="input-hint">Must be a publicly accessible URL</span>
+            </div>
+        }
+
+        <button class="btn-analyse" @onclick="RunAnalysis"
+                disabled="@(IsLoading || (!FileLoaded && string.IsNullOrWhiteSpace(DocumentUrl)))">
+            @if (IsLoading)
+            {
+                <span class="spinner"></span>
+                <span>Analysing...</span>
+            }
+            else
+            {
+                <span>⚡ Run Analysis</span>
+            }
+        </button>
+
+        @if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            <div class="error-box"><strong>Error:</strong> @ErrorMessage</div>
+        }
+    </div>
+
+    <!-- ── Results Panel ─────────────────────────────────────────── -->
+    <div class="panel panel-results" id="results-panel">
+
+        @if (Result is null && !IsLoading)
+        {
+            <div class="empty-state">
+                <div class="empty-icon">🔍</div>
+                <p>Results will appear here after analysis.</p>
+                <p class="empty-hint">Select a model and upload a document to begin.</p>
+            </div>
+        }
+
+        @if (IsLoading)
+        {
+            <div class="loading-state">
+                <div class="loading-pulse"></div>
+                <p>Sending to Azure Document Intelligence...</p>
+                <p class="loading-hint">This usually takes 3–10 seconds</p>
+            </div>
+        }
+
+        @if (Result is not null && Result.Success)
+        {
+            <!-- Time Saved Banner -->
+            <div class="time-saved-banner">
+                <div class="ts-block">
+                    <div class="ts-label">Manual estimate</div>
+                    <div class="ts-value ts-manual">~@ManualTimeEstimate min</div>
+                </div>
+                <div class="ts-arrow">→</div>
+                <div class="ts-block">
+                    <div class="ts-label">Azure took</div>
+                    <div class="ts-value ts-azure">@ElapsedSeconds.ToString("F1")s</div>
+                </div>
+                <div class="ts-sep"></div>
+                <div class="ts-block">
+                    <div class="ts-label">Fields</div>
+                    <div class="ts-value">@Result.Fields.Count(f => !string.IsNullOrWhiteSpace(f.Value))</div>
+                </div>
+                <div class="ts-block">
+                    <div class="ts-label">🟢 Auto-fill</div>
+                    <div class="ts-value ts-green">@Result.Fields.Count(f => f.Confidence >= 0.85 && !string.IsNullOrWhiteSpace(f.Value))</div>
+                </div>
+                <div class="ts-block">
+                    <div class="ts-label">🟡 Review</div>
+                    <div class="ts-value ts-yellow">@Result.Fields.Count(f => f.Confidence is >= 0.6 and < 0.85 && !string.IsNullOrWhiteSpace(f.Value))</div>
+                </div>
+                <div class="ts-block">
+                    <div class="ts-label">🔴 Flag</div>
+                    <div class="ts-value ts-red">@Result.Fields.Count(f => (f.Confidence ?? 0) < 0.6 && !string.IsNullOrWhiteSpace(f.Value))</div>
+                </div>
+            </div>
+
+            <!-- Export Bar -->
+            <div class="export-bar">
+                <span class="export-label">Export:</span>
+                <button class="export-btn" @onclick="ExportCsv">📊 CSV</button>
+                <button class="export-btn" @onclick="ExportJson">📋 JSON</button>
+                @if (ExportMessage is not null)
+                {
+                    <span class="export-confirm">@ExportMessage</span>
+                }
+            </div>
+
+            <!-- Invoice Layout -->
+            @if (SelectedModel == "prebuilt-invoice")
+            {
+                <div class="doc-render invoice-render">
+                    <div class="inv-header">
+                        <div class="inv-from">
+                            <div class="inv-label">FROM</div>
+                            <div class="inv-vendor">@GetField("VendorName")</div>
+                            <div class="inv-addr">@GetField("VendorAddress")</div>
+                        </div>
+                        <div class="inv-meta">
+                            <div class="inv-title">INVOICE</div>
+                            <div class="inv-row"><span>Invoice #</span><strong>@GetField("InvoiceId")</strong></div>
+                            <div class="inv-row"><span>Date</span><strong>@GetField("InvoiceDate")</strong></div>
+                            <div class="inv-row"><span>Due Date</span><strong>@GetField("DueDate")</strong></div>
+                        </div>
+                    </div>
+                    <div class="inv-bill">
+                        <div class="inv-label">BILL TO</div>
+                        <div class="inv-customer">@GetField("CustomerName")</div>
+                        <div class="inv-addr">@GetField("BillingAddress")</div>
+                    </div>
+                    <div class="inv-totals">
+                        <div class="inv-total-row"><span>Subtotal</span><strong>@GetField("SubTotal")</strong></div>
+                        <div class="inv-total-row"><span>Tax</span><strong>@GetField("TotalTax")</strong></div>
+                        <div class="inv-total-row inv-grand"><span>Total Due</span><strong>@GetField("InvoiceTotal")</strong></div>
+                    </div>
+                </div>
+            }
+
+            <!-- ID Document Layout -->
+            @if (SelectedModel == "prebuilt-idDocument")
+            {
+                <div class="doc-render id-render">
+                    <div class="id-card">
+                        <div class="id-header-bar">IDENTITY DOCUMENT</div>
+                        <div class="id-body">
+                            <div class="id-photo">👤</div>
+                            <div class="id-fields">
+                                <div class="id-name">@GetField("FirstName") @GetField("LastName")</div>
+                                <div class="id-detail"><span>Date of Birth</span><strong>@GetField("DateOfBirth")</strong></div>
+                                <div class="id-detail"><span>Document #</span><strong>@GetField("DocumentNumber")</strong></div>
+                                <div class="id-detail"><span>Expiry</span><strong>@GetField("DateOfExpiration")</strong></div>
+                                <div class="id-detail"><span>Country</span><strong>@GetField("CountryRegion")</strong></div>
+                                <div class="id-detail"><span>Address</span><strong>@GetField("Address")</strong></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <!-- Receipt Layout -->
+            @if (SelectedModel == "prebuilt-receipt")
+            {
+                <div class="doc-render receipt-render">
+                    <div class="receipt-card">
+                        <div class="receipt-merchant">@GetField("MerchantName")</div>
+                        <div class="receipt-addr">@GetField("MerchantAddress")</div>
+                        <div class="receipt-date">@GetField("TransactionDate") @GetField("TransactionTime")</div>
+                        <div class="receipt-dashes">- - - - - - - - - - - - - -</div>
+                        <div class="receipt-row"><span>Subtotal</span><span>@GetField("Subtotal")</span></div>
+                        <div class="receipt-row"><span>Tax</span><span>@GetField("TotalTax")</span></div>
+                        <div class="receipt-dashes">- - - - - - - - - - - - - -</div>
+                        <div class="receipt-row receipt-total"><span>TOTAL</span><span>@GetField("Total")</span></div>
+                        <div class="receipt-footer">Thank you</div>
+                    </div>
+                </div>
+            }
+
+            <!-- Business Card Layout -->
+            @if (SelectedModel == "prebuilt-businessCard")
+            {
+                <div class="doc-render bc-render">
+                    <div class="bc-card">
+                        <div class="bc-name">@GetField("ContactNames")</div>
+                        <div class="bc-title">@GetField("JobTitles")</div>
+                        <div class="bc-company">@GetField("CompanyNames")</div>
+                        <div class="bc-line"></div>
+                        <div class="bc-detail">📧 @GetField("Emails")</div>
+                        <div class="bc-detail">📞 @GetField("MobilePhones")</div>
+                        <div class="bc-detail">🌐 @GetField("Websites")</div>
+                        <div class="bc-detail">📍 @GetField("Addresses")</div>
+                    </div>
+                </div>
+            }
+
+            <!-- Contract Layout -->
+            @if (SelectedModel == "prebuilt-contract")
+            {
+                <div class="doc-render contract-render">
+                    <div class="contract-card">
+                        <div class="contract-title">📝 Contract Summary</div>
+                        <div class="contract-row"><span>Parties</span><p>@GetField("Parties")</p></div>
+                        <div class="contract-row"><span>Agreement Date</span><p>@GetField("AgreementDate")</p></div>
+                        <div class="contract-row"><span>Effective Date</span><p>@GetField("EffectiveDate")</p></div>
+                        <div class="contract-row"><span>Expiry Date</span><p>@GetField("ExpirationDate")</p></div>
+                        <div class="contract-row"><span>Payment Terms</span><p>@GetField("PaymentTerms")</p></div>
+                    </div>
+                </div>
+            }
+
+            <!-- Confidence Risk Table -->
+            @if (Result.Fields.Any(f => !string.IsNullOrWhiteSpace(f.Value)))
+            {
+                <div class="risk-section">
+                    <div class="risk-header">
+                        <h3 class="risk-title">Field Confidence — Workflow Readiness</h3>
+                        <div class="risk-legend">
+                            <span class="dot green"></span><span>Auto-fill</span>
+                            <span class="dot yellow"></span><span>Review</span>
+                            <span class="dot red"></span><span>Flag</span>
+                        </div>
+                    </div>
+                    @foreach (var field in Result.Fields.Where(f => !string.IsNullOrWhiteSpace(f.Value)))
+                    {
+                        var risk = GetRiskLevel(field.Confidence);
+                        <div class="risk-row">
+                            <div class="dot @risk.CssClass"></div>
+                            <div class="risk-name">@field.Name</div>
+                            <div class="risk-val">@field.Value</div>
+                            <div class="risk-bar-wrap">
+                                <div class="risk-bar @risk.CssClass" style="width:@(((field.Confidence ?? 0) * 100).ToString("F0"))%"></div>
+                            </div>
+                            <div class="risk-pct">@(((field.Confidence ?? 0) * 100).ToString("F0"))%</div>
+                            <div class="risk-badge @risk.CssClass">@risk.Label</div>
+                        </div>
+                    }
+                </div>
+            }
+
+            <!-- Read / Layout text -->
+            @if ((SelectedModel == "prebuilt-read" || SelectedModel == "prebuilt-layout") && Result.Lines.Any())
+            {
+                <div class="text-output">
+                    @foreach (var line in Result.Lines)
+                    {
+                        <div class="text-line">@line</div>
+                    }
+                </div>
+            }
+
+            <!-- Tables -->
+            @if (Result.Tables.Any())
+            {
+                @foreach (var table in Result.Tables)
+                {
+                    <div class="table-wrapper">
+                        <table class="result-table">
+                            @for (int row = 0; row < table.RowCount; row++)
+                            {
+                                <tr>
+                                    @for (int col = 0; col < table.ColumnCount; col++)
+                                    {
+                                        var cell = table.Cells.FirstOrDefault(c => c.RowIndex == row && c.ColumnIndex == col);
+                                        if (cell?.Kind == "columnHeader")
+                                        {
+                                            <th>@cell?.Content</th>
+                                        }
+                                        else
+                                        {
+                                            <td>@cell?.Content</td>
+                                        }
+                                    }
+                                </tr>
+                            }
+                        </table>
+                    </div>
+                }
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private string SelectedModel = "prebuilt-read";
+    private string InputMode = "file";
+    private string? DocumentUrl;
+    private string? FileName;
+    private string? FileSize;
+    private string? FileContentType;
+    private byte[]? FileBytes;
+    private string? CapturedImageBase64;
+    private bool FileLoaded => FileBytes is not null;
+    private bool IsLoading = false;
+    private string? ErrorMessage;
+    private AnalysisResult? Result;
+    private string? ExportMessage;
+    private double ElapsedSeconds = 0;
+    private bool IsMobile = false;
+    private DotNetObjectReference<Home>? _dotNetRef;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            IsMobile = await JS.InvokeAsync<bool>("isMobileDevice");
+            StateHasChanged();
+        }
+    }
+
+    // Called from JS after camera capture
+    [JSInvokable]
+    public async Task OnCameraCapture(byte[] bytes, string fileName, string mimeType)
+    {
+        FileBytes = bytes;
+        FileName = fileName;
+        FileContentType = mimeType;
+        FileSize = FormatBytes(bytes.Length);
+        CapturedImageBase64 = $"data:{mimeType};base64,{Convert.ToBase64String(bytes)}";
+        ErrorMessage = null;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task TriggerCamera()
+    {
+        if (_dotNetRef is null) return;
+        await JS.InvokeVoidAsync("triggerCameraCapture", _dotNetRef);
+    }
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        FileName = file.Name;
+        FileContentType = file.ContentType;
+        FileSize = FormatBytes(file.Size);
+        ErrorMessage = null;
+        CapturedImageBase64 = null;
+        using var ms = new MemoryStream();
+        await file.OpenReadStream(maxAllowedSize: 52_428_800).CopyToAsync(ms);
+        FileBytes = ms.ToArray();
+    }
+
+    private async Task RunAnalysis()
+    {
+        IsLoading = true;
+        ErrorMessage = null;
+        Result = null;
+        ExportMessage = null;
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+
+        var request = new AnalysisRequest
+        {
+            ModelId = SelectedModel,
+            FileBytes = InputMode != "url" ? FileBytes : null,
+            FileName = FileName,
+            ContentType = FileContentType,
+            DocumentUrl = InputMode == "url" ? DocumentUrl : null
+        };
+
+        Result = await DocService.AnalyzeAsync(request);
+        sw.Stop();
+        ElapsedSeconds = sw.Elapsed.TotalSeconds;
+
+        if (!Result.Success)
+            ErrorMessage = Result.ErrorMessage;
+
+        // On mobile, scroll results into view automatically
+        if (IsMobile)
+            await JS.InvokeVoidAsync("scrollToResults");
+
+        IsLoading = false;
+    }
+
+    private int ManualTimeEstimate => SelectedModel switch
+    {
+        "prebuilt-invoice"      => 4,
+        "prebuilt-receipt"      => 2,
+        "prebuilt-idDocument"   => 3,
+        "prebuilt-businessCard" => 2,
+        "prebuilt-contract"     => 8,
+        "prebuilt-layout"       => 5,
+        _                       => 3
+    };
+
+    private string GetField(string name)
+    {
+        var f = Result?.Fields.FirstOrDefault(x =>
+            string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        return string.IsNullOrWhiteSpace(f?.Value) ? "—" : f.Value;
+    }
+
+    private record RiskLevel(string CssClass, string Label);
+
+    private static RiskLevel GetRiskLevel(double? conf) => conf switch
+    {
+        >= 0.85 => new("green",  "Auto-fill ready"),
+        >= 0.60 => new("yellow", "Needs review"),
+        _       => new("red",    "Flag for rejection")
+    };
+
+    private async Task ExportCsv()
+    {
+        if (Result is null) return;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Field,Value,Confidence,Status");
+        foreach (var f in Result.Fields.Where(f => !string.IsNullOrWhiteSpace(f.Value)))
+        {
+            var risk = GetRiskLevel(f.Confidence);
+            sb.AppendLine($"\"{f.Name}\",\"{f.Value}\",\"{((f.Confidence ?? 0) * 100):F0}%\",\"{risk.Label}\"");
+        }
+        await JS.InvokeVoidAsync("downloadFile", "results.csv", "text/csv", sb.ToString());
+        ExportMessage = "✅ CSV downloaded";
+        await Task.Delay(2500);
+        ExportMessage = null;
+    }
+
+    private async Task ExportJson()
+    {
+        if (Result is null) return;
+        await JS.InvokeVoidAsync("downloadFile", "results.json", "application/json", Result.RawJson ?? "{}");
+        ExportMessage = "✅ JSON downloaded";
+        await Task.Delay(2500);
+        ExportMessage = null;
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1048576) return $"{bytes / 1024.0:F1} KB";
+        return $"{bytes / 1048576.0:F1} MB";
+    }
+
+    public void Dispose() => _dotNetRef?.Dispose();
+}
